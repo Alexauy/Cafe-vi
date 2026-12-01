@@ -40,13 +40,15 @@ type SeatRow = { seat_no: number; state: string; occupant_id: string | null };
 type SessionRow = { seat_no: number; user_id: string; task_name: string; ends_at: string; status: "active" | "completed" | "cancelled"; finished_at: string | null };
 type ChatMessage = { id: string; room_id: string; user_id: string; content: string; created_at: string; username: string };
 type LeaderboardRow = { leaderboard_rank: number; username: string; avatar_id: string; daily_task_streak: number };
+type AmbienceCredit = { text: string; href?: string };
+type AmbienceOption = { id: string; label: string; credit: string; credits: AmbienceCredit[]; src: string };
 const reactionOptions = [
   { id: "thumb", src: "/emojis/thumbEmoji.png", label: "Thumbs up" },
   { id: "angry", src: "/emojis/angryEmoji.png", label: "Angry" },
   { id: "sad", src: "/emojis/sadEmoji.png", label: "Sad" },
   { id: "confetti", src: "/emojis/confettiEmoji.png", label: "Confetti" },
 ] as const;
-const ambienceOptions = [
+const ambienceOptions: AmbienceOption[] = [
   { id: "cafe-ambience", label: "Cafe ambience", credit: "Deborah_Wong on Pixabay", credits: [{ text: "Deborah_Wong on Pixabay" }], src: "/audio/deborah-wong-cafe-sounds.mp3" },
   { id: "slow-jazz", label: "Slow jazz", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/slow-jazz.mp3" },
   { id: "keyboard-typing", label: "Keyboard typing", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/keyboard-typing.mp3" },
