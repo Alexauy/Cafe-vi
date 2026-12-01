@@ -232,6 +232,22 @@ export default function CafeRoom() {
   const displayedRoomMessage = roomMessage || (backendConfigured && backendReady && !userId
     ? "Sign in or make an account to claim a seat!"
     : "");
+  const dismissReleasedSeatFlow = useCallback((seat: number) => {
+    setCompletionPromptSeat(null);
+    setSelected(null);
+    setTask("");
+    setRetakingTask(false);
+    setEditingTask(false);
+    setLocalSeat((current) => current === seat ? null : current);
+    setOccupants((current) => {
+      const occupant = current[seat];
+      if (backendConfigured && occupant && occupant.userId !== userId) return current;
+      const next = { ...current };
+      delete next[seat];
+      return next;
+    });
+    setRoomMessage("Your seat was released after inactivity. Choose an open seat to start another task.");
+  }, [userId]);
 
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
@@ -476,6 +492,15 @@ export default function CafeRoom() {
       if (!taskIsStillComplete) setCompletionPromptSeat(null);
     }
   }, [completionPromptSeat, localSeat, now, occupants, selected, userId]);
+
+  useEffect(() => {
+    if (selected === null || (!retakingTask && !editingTask)) return;
+    const occupant = occupants[selected];
+    const stillOwnsSeat = backendConfigured
+      ? Boolean(occupant && userId && occupant.userId === userId)
+      : Boolean(occupant && localSeat === selected);
+    if (!stillOwnsSeat) dismissReleasedSeatFlow(selected);
+  }, [dismissReleasedSeatFlow, editingTask, localSeat, occupants, retakingTask, selected, userId]);
 
   useEffect(() => {
     if (!backendConfigured) return;
@@ -917,6 +942,10 @@ export default function CafeRoom() {
         : await supabase.rpc("start_work_session", { p_task_name: task.trim(), p_duration_minutes: durationMinutes });
       setBusy(false);
       if (error) {
+        if (error.message.toLowerCase().includes("seat_required")) {
+          dismissReleasedSeatFlow(selected);
+          return;
+        }
         setRoomMessage(userFacingError(error, "We couldn't start your task. Please check the details and try again."));
         return;
       }
@@ -968,12 +997,58 @@ export default function CafeRoom() {
     setLocalSeat((current) => current === seat ? null : current);
   }
 
-  function startAnotherTask() {
-    if (completionPromptSeat === null) return;
+  async function startAnotherTask() {
+    if (completionPromptSeat === null || busy) return;
+    const seat = completionPromptSeat;
+    const occupant = occupants[seat];
+    const ownsDisplayedSeat = backendConfigured
+      ? Boolean(occupant && userId && occupant.userId === userId)
+      : Boolean(occupant && localSeat === seat);
+    if (!ownsDisplayedSeat) {
+      dismissReleasedSeatFlow(seat);
+      return;
+    }
+
+    if (backendConfigured) {
+      if (!userId || !roomId) {
+        dismissReleasedSeatFlow(seat);
+        return;
+      }
+      setBusy(true);
+      try {
+        const supabase = createClient();
+        const { error: heartbeatError } = await supabase.rpc("heartbeat_cafe_presence");
+        if (heartbeatError) {
+          setRoomMessage(userFacingError(heartbeatError, "We couldn't confirm your seat. Please try again."));
+          return;
+        }
+        const { data, error } = await supabase.from("seats")
+          .select("seat_no")
+          .eq("room_id", roomId)
+          .eq("seat_no", seat)
+          .eq("occupant_id", userId)
+          .eq("state", "occupied")
+          .maybeSingle();
+        if (error) {
+          setRoomMessage(userFacingError(error, "We couldn't confirm your seat. Please try again."));
+          return;
+        }
+        if (!data) {
+          dismissReleasedSeatFlow(seat);
+          return;
+        }
+      } catch (error) {
+        setRoomMessage(userFacingError(error, "We couldn't confirm your seat. Please try again."));
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+
     setTask("");
     setRetakingTask(true);
     setCompletionPromptSeat(null);
-    setSelected(completionPromptSeat);
+    setSelected(seat);
   }
 
   async function leaveAfterTaskCompletion() {
@@ -1502,7 +1577,7 @@ export default function CafeRoom() {
           <p className={styles.smallNote}>You can keep your seat for another focus session, or leave the cafe.</p>
           {roomMessage && <p className={styles.smallNote} role="alert">{roomMessage}</p>}
           <div className={styles.completionActions}>
-            <button className={styles.startButton} type="button" onClick={startAnotherTask}>YES, START ANOTHER TASK <span>↗</span></button>
+            <button className={styles.startButton} type="button" onClick={() => void startAnotherTask()} disabled={busy}>{busy ? "CHECKING YOUR SEAT…" : <>YES, START ANOTHER TASK <span>↗</span></>}</button>
             <button className={styles.leaveCafeButton} type="button" onClick={() => void leaveAfterTaskCompletion()} disabled={busy}>NO, LEAVE THE CAFE</button>
           </div>
         </section>
