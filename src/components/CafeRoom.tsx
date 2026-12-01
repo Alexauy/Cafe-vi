@@ -39,6 +39,7 @@ type ProfileRow = { id: string; username: string; avatar_id: string };
 type SeatRow = { seat_no: number; state: string; occupant_id: string | null };
 type SessionRow = { seat_no: number; user_id: string; task_name: string; ends_at: string; status: "active" | "completed" | "cancelled"; finished_at: string | null };
 type ChatMessage = { id: string; room_id: string; user_id: string; content: string; created_at: string; username: string };
+type LeaderboardRow = { leaderboard_rank: number; username: string; avatar_id: string; daily_task_streak: number };
 const reactionOptions = [
   { id: "thumb", src: "/emojis/thumbEmoji.png", label: "Thumbs up" },
   { id: "angry", src: "/emojis/angryEmoji.png", label: "Angry" },
@@ -46,9 +47,24 @@ const reactionOptions = [
   { id: "confetti", src: "/emojis/confettiEmoji.png", label: "Confetti" },
 ] as const;
 const ambienceOptions = [
-  { id: "cafe-ambience", label: "Cafe ambience", credit: "Deborah_Wong on Pixabay", src: "/audio/deborah-wong-cafe-sounds.mp3" },
-  { id: "slow-jazz", label: "Slow jazz", credit: "freesound_community on Pixabay", src: "/audio/slow-jazz.mp3" },
-  { id: "keyboard-typing", label: "Keyboard typing", credit: "freesound_community on Pixabay", src: "/audio/keyboard-typing.mp3" },
+  { id: "cafe-ambience", label: "Cafe ambience", credit: "Deborah_Wong on Pixabay", credits: [{ text: "Deborah_Wong on Pixabay" }], src: "/audio/deborah-wong-cafe-sounds.mp3" },
+  { id: "slow-jazz", label: "Slow jazz", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/slow-jazz.mp3" },
+  { id: "keyboard-typing", label: "Keyboard typing", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/keyboard-typing.mp3" },
+  { id: "soft-lofi", label: "Soft lo-fi", credit: "Purrple Cat · CC BY-SA 3.0", credits: [
+    { text: "Crescent Moon by Purrple Cat", href: "https://purrplecat.com/" },
+    { text: "Music promoted by Chosic", href: "https://www.chosic.com/free-music/all/" },
+    { text: "Creative Commons CC BY-SA 3.0", href: "https://creativecommons.org/licenses/by-sa/3.0/" },
+  ], src: "/audio/soft-lofi-crescent-moon.mp3" },
+  { id: "piano-lofi", label: "Piano lo-fi", credit: "Purrple Cat · CC BY-SA 3.0", credits: [
+    { text: "Magical Moments by Purrple Cat", href: "https://purrplecat.com/" },
+    { text: "Music promoted by Chosic", href: "https://www.chosic.com/free-music/all/" },
+    { text: "Creative Commons CC BY-SA 3.0", href: "https://creativecommons.org/licenses/by-sa/3.0/" },
+  ], src: "/audio/piano-lofi-magical-moments.mp3" },
+  { id: "elevator-music", label: "Elevator music", credit: "Kevin MacLeod · CC BY 3.0", credits: [
+    { text: "Lobby Time by Kevin MacLeod", href: "https://incompetech.com/" },
+    { text: "Music promoted by Chosic", href: "https://www.chosic.com/free-music/all/" },
+    { text: "Creative Commons: By Attribution 3.0 License", href: "http://creativecommons.org/licenses/by/3.0/" },
+  ], src: "/audio/elevator-music-lobby-time.mp3" },
 ] as const;
 type ReactionId = (typeof reactionOptions)[number]["id"];
 type RoomReaction = { id: string; seat: number; emoji: ReactionId; createdAt: number };
@@ -99,6 +115,22 @@ function mergeChatMessages(current: ChatMessage[], incoming: ChatMessage[]) {
     .sort((left, right) => Date.parse(left.created_at) - Date.parse(right.created_at));
 }
 
+function millisecondsUntilPacificMidnight(now = Date.now()) {
+  const timeZone = "America/Los_Angeles";
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(now).map((part) => [part.type, Number(part.value)]));
+  const tomorrow = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + 1));
+  const targetWallTime = Date.UTC(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth(), tomorrow.getUTCDate());
+  let candidate = targetWallTime + 8 * 60 * 60 * 1000;
+  const candidateParts = Object.fromEntries(formatter.formatToParts(candidate).map((part) => [part.type, Number(part.value)]));
+  const representedWallTime = Date.UTC(candidateParts.year, candidateParts.month - 1, candidateParts.day, candidateParts.hour, candidateParts.minute, candidateParts.second);
+  candidate += targetWallTime - representedWallTime;
+  return Math.max(1000, candidate - now);
+}
+
 const demoOccupants: Record<number, Occupant> = {
   2: { name: "Mira", avatar: avatarOptions[1].src, task: "Sketching new ideas", minutes: 24 },
   5: { name: "Theo", avatar: avatarOptions[2].src, task: "Reading chapter 4", minutes: 18 },
@@ -145,6 +177,7 @@ export default function CafeRoom() {
   const [selected, setSelected] = useState<number | null>(null);
   const [completionPromptSeat, setCompletionPromptSeat] = useState<number | null>(null);
   const [retakingTask, setRetakingTask] = useState(false);
+  const [editingTask, setEditingTask] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string>(avatarOptions[1].src);
   const [name, setName] = useState("Alex");
   const [task, setTask] = useState("");
@@ -158,6 +191,10 @@ export default function CafeRoom() {
   const [busy, setBusy] = useState(false);
   const [roomMessage, setRoomMessage] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboardRows, setLeaderboardRows] = useState<LeaderboardRow[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState("");
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [welcomeNoticeOpen, setWelcomeNoticeOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -282,6 +319,47 @@ export default function CafeRoom() {
     void loadChatHistory();
     return () => { active = false; };
   }, [chatOpen, roomId, userId]);
+
+  useEffect(() => {
+    if (!backendConfigured || !backendReady || !roomId || !userId) return;
+    let active = true;
+    let midnightTimer = 0;
+    const supabase = createClient();
+    setLeaderboardLoading(true);
+    setLeaderboardError("");
+
+    async function loadLeaderboard() {
+      const { data, error } = await supabase.rpc("get_monthly_task_leaderboard");
+      if (!active) return;
+      if (error) {
+        setLeaderboardError(userFacingError(error, "We couldn't load the leaderboard. Please try again."));
+        setLeaderboardLoading(false);
+        return;
+      }
+      setLeaderboardRows((data ?? []) as LeaderboardRow[]);
+      setLeaderboardLoading(false);
+    }
+
+    const schedulePacificMidnightRefresh = () => {
+      midnightTimer = window.setTimeout(() => {
+        void loadLeaderboard();
+        schedulePacificMidnightRefresh();
+      }, millisecondsUntilPacificMidnight() + 500);
+    };
+
+    void loadLeaderboard();
+    schedulePacificMidnightRefresh();
+    const channel = supabase.channel(`leaderboard:${roomId}:${userId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "work_sessions", filter: `room_id=eq.${roomId}` }, () => { void loadLeaderboard(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => { void loadLeaderboard(); })
+      .subscribe();
+
+    return () => {
+      active = false;
+      window.clearTimeout(midnightTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [backendReady, roomId, userId]);
 
   useEffect(() => {
     chatOpenRef.current = chatOpen;
@@ -703,8 +781,18 @@ export default function CafeRoom() {
   function toggleChatRoom() {
     const shouldOpen = !chatOpenRef.current;
     chatOpenRef.current = shouldOpen;
+    setLeaderboardOpen(false);
     if (shouldOpen) setUnreadChatCount(0);
     setChatOpen(shouldOpen);
+  }
+
+  function toggleLeaderboard() {
+    const shouldOpen = !leaderboardOpen;
+    if (shouldOpen) {
+      chatOpenRef.current = false;
+      setChatOpen(false);
+    }
+    setLeaderboardOpen(shouldOpen);
   }
 
   async function signOut() {
@@ -773,8 +861,11 @@ export default function CafeRoom() {
   }
 
   async function cancelSeatClaim() {
+    const wasEditingTask = editingTask;
     setSelected(null);
     setTask("");
+    setEditingTask(false);
+    if (wasEditingTask) return;
     if (retakingTask) {
       setRetakingTask(false);
       return;
@@ -819,10 +910,9 @@ export default function CafeRoom() {
         setRoomMessage(userFacingError(profileError, "We couldn't save your profile. Please try again."));
         return;
       }
-      const { data, error } = await supabase.rpc("start_work_session", {
-        p_task_name: task.trim(),
-        p_duration_minutes: durationMinutes,
-      });
+      const { data, error } = editingTask
+        ? await supabase.rpc("update_work_session", { p_task_name: task.trim(), p_duration_minutes: durationMinutes })
+        : await supabase.rpc("start_work_session", { p_task_name: task.trim(), p_duration_minutes: durationMinutes });
       setBusy(false);
       if (error) {
         setRoomMessage(userFacingError(error, "We couldn't start your task. Please check the details and try again."));
@@ -843,6 +933,19 @@ export default function CafeRoom() {
     setSelected(null);
     setTask("");
     setRetakingTask(false);
+    setEditingTask(false);
+  }
+
+  function editOwnTask(seat: number) {
+    const occupant = occupants[seat];
+    if (!occupant || !(backendConfigured ? occupant.userId === userId : seat === localSeat)) return;
+    const remaining = occupant.endsAt ? Math.max(1, Math.ceil((new Date(occupant.endsAt).getTime() - Date.now()) / 60_000)) : occupant.minutes ?? 25;
+    setTask(occupant.task ?? "");
+    setHours(String(Math.floor(remaining / 60)));
+    setMinutes(String(remaining % 60));
+    setEditingTask(true);
+    setRetakingTask(false);
+    setSelected(seat);
   }
 
   async function leaveSeat(seat: number) {
@@ -990,6 +1093,43 @@ export default function CafeRoom() {
           </button>
         </div>
         <div className={styles.bannerActions}>
+          <div className={styles.chatDock}>
+            <button
+              type="button"
+              className={`${styles.chatTab} ${styles.leaderboardTab} ${leaderboardOpen ? styles.chatTabOpen : ""}`}
+              onClick={toggleLeaderboard}
+              aria-expanded={leaderboardOpen}
+              aria-controls="cafe-leaderboard-panel"
+            >Leaderboard</button>
+            <section className={styles.leaderboardPanel} id="cafe-leaderboard-panel" aria-label="Monthly task streak leaderboard" hidden={!leaderboardOpen}>
+              <header className={styles.leaderboardHeader}>
+                <div className={styles.leaderboardTitle}>
+                  <h2>Monthly leaderboard</h2>
+                  <p>{new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "America/Los_Angeles" }).format(now)}</p>
+                </div>
+              </header>
+              <div className={styles.leaderboardContent} aria-live="polite">
+                {!backendConfigured ? <p className={styles.leaderboardNotice}>Connect the café database to view the live leaderboard.</p>
+                  : !userId ? <p className={styles.leaderboardNotice}>Sign in to view this month&apos;s leaderboard.</p>
+                    : !backendReady ? <p className={styles.leaderboardNotice}>Connecting to the café…</p>
+                      : leaderboardLoading && leaderboardRows.length === 0 ? <p className={styles.leaderboardNotice}>Loading the leaderboard…</p>
+                        : leaderboardError ? <p className={styles.leaderboardNotice} role="alert">{leaderboardError}</p>
+                          : leaderboardRows.length === 0 ? <p className={styles.leaderboardNotice}>No completed task days this month yet.</p>
+                            : <ol className={styles.leaderboardList}>
+                              {leaderboardRows.map((row) => {
+                                const avatar = avatarOptions.find((option) => option.id === row.avatar_id) ?? avatarOptions[1];
+                                return <li className={styles.leaderboardEntry} key={row.leaderboard_rank}>
+                                  <span className={styles.leaderboardRank}>{row.leaderboard_rank}</span>
+                                  <Image className={styles.leaderboardAvatar} src={avatar.src} alt="" width={34} height={34} />
+                                  <span className={styles.leaderboardName}>{row.username}</span>
+                                  <span className={styles.leaderboardStreak}>{row.daily_task_streak} {row.daily_task_streak === 1 ? "day" : "days"}</span>
+                                </li>;
+                              })}
+                            </ol>}
+              </div>
+              <p className={styles.leaderboardFootnote}>Complete at least one task session each day to extend your streak.</p>
+            </section>
+          </div>
           <div className={styles.chatDock}>
             <button
               type="button"
@@ -1189,6 +1329,7 @@ export default function CafeRoom() {
                       {occupant.task && <div className={`${styles.taskCard} ${taskCardVisible ? styles.taskCardVisible : ""}`} aria-hidden={!taskCardVisible}>
                         <span className={styles.taskName}>{occupant.task}</span>
                         <span className={styles.taskTime}>{occupant.status === "completed" ? "DONE" : formatRemaining(occupant, now)}</span>
+                        {isOwnTask && occupant.status === "active" && <button type="button" className={styles.editTask} onClick={(event) => { event.stopPropagation(); editOwnTask(seat); }} aria-label="Edit your task" title="Edit task"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 14.8-.8 3 3-.8L16.8 5.4a1.4 1.4 0 0 0-2-2L3 14.8Z"/><path d="m13.8 4.4 2 2"/></svg></button>}
                       </div>}
                       <span className={styles.avatar}><Image src={occupant.avatar} alt="" width={58} height={58} /></span>
                       <span className={styles.personName}>{occupant.name}</span>
@@ -1231,8 +1372,18 @@ export default function CafeRoom() {
               }
             }}>{option.label}<small>{option.credit}</small></button>)}
           </div>}
-          <small>{ambienceOptions.find((option) => option.id === ambienceTrack)?.credit}</small>
         </div>
+        <details className={styles.ambienceCredits}>
+          <summary>Track credits</summary>
+          <div className={styles.ambienceCreditsList}>
+            {ambienceOptions.map((option) => <section key={option.id}>
+              <b>{option.label}</b>
+              <p>{option.credits.map((credit, index) => <span key={`${option.id}-credit-${index}`}>
+                {credit.href ? <a href={credit.href} target="_blank" rel="noreferrer">{credit.text}</a> : credit.text}{index < option.credits.length - 1 ? " · " : ""}
+              </span>)}</p>
+            </section>)}
+          </div>
+        </details>
         <div className={styles.ambienceActions}>
           <button type="button" className={styles.ambienceToggle} onClick={() => void toggleAmbience()} aria-label={ambiencePlaying ? "Pause café ambience" : "Play café ambience"} aria-pressed={ambiencePlaying}>
             <span aria-hidden="true">{ambiencePlaying ? "Ⅱ" : "▶"}</span><span>{ambiencePlaying ? "PAUSE" : "PLAY"}</span>
@@ -1336,7 +1487,7 @@ export default function CafeRoom() {
                 </svg>
                 <span className={styles.welcomeNumber}>06</span>
               </div>
-              <p><b>Track your café days</b>Visit your profile calendar to review work time and leave a daily note about your progress.</p>
+              <p><b>Track your café days</b>Visit your profile calendar to review work time and leave a daily note, or check the Leaderboard tab for this month&apos;s top task streaks.</p>
             </div>
           </div>
           <button className={styles.welcomeDismiss} type="button" onClick={dismissWelcomeNotice} autoFocus>Enter the cafe</button>
@@ -1358,7 +1509,7 @@ export default function CafeRoom() {
       {selected !== null && <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) void cancelSeatClaim(); }}>
         <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
           <button className={styles.close} onClick={() => void cancelSeatClaim()} aria-label="Close">×</button>
-          <h2 id="dialogTitle">Task for this session</h2>
+          <h2 id="dialogTitle">{editingTask ? "Edit your task" : "Task for this session"}</h2>
           <form onSubmit={(event) => void startSession(event)}>
             <label>Your name<input value={name} maxLength={24} onChange={(event) => setName(event.target.value)} /></label>
             <label>What are you working on?<input autoFocus value={task} maxLength={80} placeholder="A small thing, a big thing…" onChange={(event) => setTask(event.target.value)} /></label>
@@ -1373,7 +1524,7 @@ export default function CafeRoom() {
                 <small>Whole numbers · leave either field blank to count it as 0</small>
               </div>
             </div>
-            <button className={styles.startButton} type="submit" disabled={!name.trim() || !task.trim() || busy}>{busy ? "SAVING…" : "TAKE A SEAT"} <span>↗</span></button>
+            <button className={styles.startButton} type="submit" disabled={!name.trim() || !task.trim() || busy}>{busy ? "SAVING…" : editingTask ? "SAVE CHANGES" : "TAKE A SEAT"} <span>↗</span></button>
           </form>
           <p className={styles.smallNote}>{backendConfigured ? "Your seat and timer sync with everyone in the café." : "Local preview only — your session stays on this device."}</p>
         </section>

@@ -7,4 +7,6 @@ export const avatarOptions = [
   { id: "clown", name: "Clown", src: "/avatars/clownProfile.png" },
   { id: "orange", name: "Orange", src: "/avatars/orangeProfile.png" },
   { id: "green", name: "Green", src: "/avatars/greenProfile.png" },
+  { id: "egg", name: "Egg", src: "/avatars/eggProfile.png" },
+  { id: "iced-tea", name: "Iced tea", src: "/avatars/icedTeaProfile.png" },
 ] as const;
