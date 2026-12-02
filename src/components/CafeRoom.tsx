@@ -891,6 +891,7 @@ export default function CafeRoom() {
     const wasEditingTask = editingTask;
     setSelected(null);
     setTask("");
+    setRoomMessage("");
     setEditingTask(false);
     if (wasEditingTask) return;
     if (retakingTask) {
@@ -1478,9 +1479,9 @@ export default function CafeRoom() {
         <div className={styles.emojiButtons}>{reactionOptions.map((emoji) => <button key={emoji.id} type="button" onClick={() => sendReaction(emoji.id)} disabled={reactionCooldown || (backendConfigured ? !Object.values(occupants).some((occupant) => occupant.userId === userId) : localSeat === null)} aria-label={emoji.label} title={reactionCooldown ? "Please wait a moment before sending another reaction" : emoji.label}><Image src={emoji.src} alt="" width={38} height={38} /></button>)}</div>
       </aside>
 
-      {availableSeats <= 0
+      {completionPromptSeat === null && selected === null && (availableSeats <= 0
         ? <p className={styles.roomFullNotice} role="status" aria-live="polite">The room is now full</p>
-        : displayedRoomMessage && <p className={styles.roomMessage} role="status">{displayedRoomMessage}</p>}
+        : displayedRoomMessage && <p className={styles.roomMessage} role="status">{displayedRoomMessage}</p>)}
 
       {welcomeNoticeOpen && <div className={styles.welcomeBackdrop}>
         <div className={`${styles.welcomeTreat} ${styles.welcomeDrink}`} aria-hidden="true">
@@ -1587,6 +1588,7 @@ export default function CafeRoom() {
         <section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
           <button className={styles.close} onClick={() => void cancelSeatClaim()} aria-label="Close">×</button>
           <h2 id="dialogTitle">{editingTask ? "Edit your task" : "Task for this session"}</h2>
+          {roomMessage && <p className={styles.formError} role="alert">{roomMessage}</p>}
           <form onSubmit={(event) => void startSession(event)}>
             <label>Your name<input value={name} maxLength={24} onChange={(event) => setName(event.target.value)} /></label>
             <label>What are you working on?<input autoFocus value={task} maxLength={80} placeholder="A small thing, a big thing…" onChange={(event) => setTask(event.target.value)} /></label>

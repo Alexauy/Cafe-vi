@@ -346,3 +346,6 @@
 .ambienceCreditsList p { margin:3px 0 0; color:#76583d; font:10px/1.5 ui-rounded,"Trebuchet MS",var(--sans); }
 .ambienceCreditsList a { color:#52653b; text-decoration:underline; text-underline-offset:2px; }
 
+
+.formError { margin:-12px 0 16px; padding:9px 11px; border:1px solid #b85a46; border-radius:5px 9px 6px 8px; background:#fff0e9; color:#913b2e; font:12px/1.45 var(--mono); }
+
