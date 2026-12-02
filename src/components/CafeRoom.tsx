@@ -51,6 +51,11 @@ const reactionOptions = [
 const ambienceOptions: AmbienceOption[] = [
   { id: "cafe-ambience", label: "Cafe ambience", credit: "Deborah_Wong on Pixabay", credits: [{ text: "Deborah_Wong on Pixabay" }], src: "/audio/deborah-wong-cafe-sounds.mp3" },
   { id: "slow-jazz", label: "Slow jazz", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/slow-jazz.mp3" },
+  { id: "chill-saxophone-jazz", label: "Chill saxophone jazz", credit: "Tokyo Music Walker · CC BY 3.0", credits: [
+    { text: "New Beginnings by Tokyo Music Walker", href: "https://soundcloud.com/user-356546060" },
+    { text: "Music promoted by Chosic", href: "https://www.chosic.com/free-music/all/" },
+    { text: "Creative Commons CC BY 3.0", href: "https://creativecommons.org/licenses/by/3.0/" },
+  ], src: "/audio/chill-saxophone-jazz-new-beginnings.mp3" },
   { id: "keyboard-typing", label: "Keyboard typing", credit: "freesound_community on Pixabay", credits: [{ text: "freesound_community on Pixabay" }], src: "/audio/keyboard-typing.mp3" },
   { id: "soft-lofi", label: "Soft lo-fi", credit: "Purrple Cat · CC BY-SA 3.0", credits: [
     { text: "Crescent Moon by Purrple Cat", href: "https://purrplecat.com/" },
